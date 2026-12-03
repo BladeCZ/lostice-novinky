@@ -1,4 +1,4 @@
-const CACHE = 'novinky-v1';
+const CACHE = 'novinky-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))));
 self.addEventListener('fetch', e => {

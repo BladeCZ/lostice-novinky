@@ -17,24 +17,32 @@
   <button id="refresh" aria-label="Obnovit" title="Obnovit">⟳</button>
 </header>
 
-<main id="list-view"><div id="list"></div></main>
+<main id="list-view">
+  <div id="calendar-view" hidden></div>
+  <div id="list"></div>
+</main>
 
 <main id="detail-view" hidden>
   <div class="panel">
     <div id="controls-reading">
-      <div class="row">
-        <span>Velikost textu</span>
-        <button id="font-minus">−</button>
-        <b id="font-val">100 %</b>
-        <button id="font-plus">+</button>
+      <div class="speak-bar">
+        <button id="speak" class="primary">▶ Přečíst nahlas</button>
+        <button id="toggle-reading-settings" class="settings-toggle" type="button" aria-expanded="false" title="Velikost textu a rychlost čtení">⚙ Aa ▾</button>
       </div>
-      <div class="row">
-        <span>Rychlost čtení</span>
-        <button id="rate-minus">−</button>
-        <b id="rate-val">1.0×</b>
-        <button id="rate-plus">+</button>
+      <div id="reading-settings" hidden>
+        <div class="row">
+          <span>Velikost textu</span>
+          <button id="font-minus">−</button>
+          <b id="font-val">100 %</b>
+          <button id="font-plus">+</button>
+        </div>
+        <div class="row">
+          <span>Rychlost čtení</span>
+          <button id="rate-minus">−</button>
+          <b id="rate-val">1.0×</b>
+          <button id="rate-plus">+</button>
+        </div>
       </div>
-      <button id="speak" class="primary">▶ Přečíst nahlas</button>
     </div>
 
     <!-- Tlačítka pro Hlas Loštic -->
@@ -53,9 +61,14 @@
     <button id="tab-full">📄 Celé znění</button>
   </div>
 
-  <!-- Vyhledávací lišta pro usnesení -->
-  <div id="search-box" class="search-box" hidden>
-    <input type="text" id="search-input" placeholder="Hledat v usnesení (např. dotace, odpad, 90/2339)...">
+  <!-- Vyhledávací lišta a filtr formálních bodů pro usnesení -->
+  <div id="res-controls">
+    <div id="search-box" class="search-box" hidden>
+      <input type="text" id="search-input" placeholder="Hledat v usnesení (např. dotace, odpad, 90/2339)...">
+    </div>
+    <div id="formal-filter" class="formal-filter" hidden>
+      <label class="formal-chip"><input type="checkbox" id="hide-formal" checked> Skrýt formální body</label>
+    </div>
   </div>
 
   <!-- Rychlé scrollování mezi body -->
@@ -68,11 +81,12 @@
 </main>
 
 <nav>
-  <button data-tab="aktuality" class="active"><span class="nav-icon-wrap">📰<span class="nav-badge" id="badge-aktuality" hidden></span></span><span>Aktuality</span></button>
-  <button data-tab="hlaseni"><span class="nav-icon-wrap">📢<span class="nav-badge" id="badge-hlaseni" hidden></span></span><span>Rozhlas</span></button>
-  <button data-tab="rm"><span class="nav-icon-wrap">🏛️<span class="nav-badge" id="badge-rm" hidden></span></span><span>Rada</span></button>
-  <button data-tab="zm"><span class="nav-icon-wrap">👥<span class="nav-badge" id="badge-zm" hidden></span></span><span>Zastupitelstvo</span></button>
-  <button data-tab="hlas"><span class="nav-icon-wrap">📖<span class="nav-badge" id="badge-hlas" hidden></span></span><span>Zpravodaj</span></button>
+  <button data-tab="aktuality" class="active"><span class="nav-icon-wrap">📰<span class="nav-badge" id="badge-aktuality" hidden></span></span><span class="nav-label">Aktuality</span></button>
+  <button data-tab="akce"><span class="nav-icon-wrap">📅<span class="nav-badge" id="badge-akce" hidden></span></span><span class="nav-label">Akce</span></button>
+  <button data-tab="hlaseni"><span class="nav-icon-wrap">📢<span class="nav-badge" id="badge-hlaseni" hidden></span></span><span class="nav-label">Rozhlas</span></button>
+  <button data-tab="rm"><span class="nav-icon-wrap">🏛️<span class="nav-badge" id="badge-rm" hidden></span></span><span class="nav-label">Rada</span></button>
+  <button data-tab="zm"><span class="nav-icon-wrap">👥<span class="nav-badge" id="badge-zm" hidden></span></span><span class="nav-label">Zastup.</span></button>
+  <button data-tab="hlas"><span class="nav-icon-wrap">📖<span class="nav-badge" id="badge-hlas" hidden></span></span><span class="nav-label">Zpravodaj</span></button>
 </nav>
 
 <script src="app.js"></script>

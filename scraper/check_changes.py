@@ -16,6 +16,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 URLS = {
     "aktuality": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/",
+    "akce": "https://www.mu-lostice.cz/volny-cas/kalendar-akci/",
     "hlaseni": "https://www.mu-lostice.cz/obcan/aktualne/aktualni-hlaseni-mestskeho-rozhlasu/",
     "rm": "https://www.mu-lostice.cz/mesto/samosprava/usneseni-rm/",
     "zm": "https://www.mu-lostice.cz/mesto/samosprava/usneseni-zm/",
@@ -47,7 +48,15 @@ def check_for_changes():
             print(f"[{kind}] Nelze nacist {url}: {e}")
             continue
 
-        if kind in ["aktuality", "hlaseni"]:
+        if kind == "akce":
+            ev_ids = re.findall(r'id=["\']event-([0-9]+)["\']', html)
+            if not ev_ids:
+                ev_ids = re.findall(r'/volny-cas/kalendar-akci/[^"\s]+-([0-9]+)(?:_[0-9]+)?cs\.html', html)
+            for id_ in ev_ids[:10]:
+                if id_ not in stored_ids:
+                    print(f"[{kind}] Nalezena nova akce: {id_}")
+                    return True
+        elif kind in ["aktuality", "hlaseni"]:
             pattern = rf'/obcan/aktualne/{kind}/[^"\s]+\.html'
             if kind == "hlaseni":
                 pattern = r'/obcan/aktualne/aktualni-hlaseni-mestskeho-rozhlasu/[^"\s]+\.html'

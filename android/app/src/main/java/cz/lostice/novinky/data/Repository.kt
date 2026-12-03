@@ -9,12 +9,13 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Pět kategorií obsahu. [file] je název JSON souboru v repozitáři. */
+/** Šest kategorií obsahu. [file] je název JSON souboru v repozitáři. */
 enum class Category(val file: String, val label: String, val shortLabel: String, val notifyTitle: String) {
     AKTUALITY("aktuality", "Aktuality", "Aktuality", "Nová aktualita"),
+    AKCE("akce", "Kalendář akcí", "Akce", "Nová akce v Lošticích"),
     HLASENI("hlaseni", "Hlášení městského rozhlasu", "Rozhlas", "Nové hlášení městského rozhlasu"),
     RM("rm", "Usnesení rady města", "Rada", "Nové usnesení rady města"),
-    ZM("zm", "Usnesení zastupitelstva", "Zastupitelstvo", "Nové usnesení zastupitelstva"),
+    ZM("zm", "Usnesení zastupitelstva", "Zastup.", "Nové usnesení zastupitelstva"),
     HLAS("hlas", "Hlas Loštic (zpravodaj)", "Zpravodaj", "Nové číslo Hlasu Loštic")
 }
 
@@ -36,6 +37,11 @@ data class Attachment(
     val url: String = ""
 )
 
+data class ExtraInfo(
+    val label: String = "",
+    val value: String = ""
+)
+
 data class Item(
     val id: String = "",
     val title: String = "",
@@ -51,13 +57,28 @@ data class Item(
     val toc: List<TocItem> = emptyList(),
     val resolutions: List<Resolution> = emptyList(),
     val images: List<String> = emptyList(),
-    val files: List<Attachment> = emptyList()
+    val files: List<Attachment> = emptyList(),
+    val date_start: String? = null,
+    val date_end: String? = null,
+    val time_start: String? = null,
+    val time_end: String? = null,
+    val date_text: String? = null,
+    val venue: String? = null,
+    val address: String? = null,
+    val duration: String? = null,
+    val organizer: String? = null,
+    val price: String? = null,
+    val event_type: String? = null,
+    val categories: List<String> = emptyList(),
+    val flags: List<String> = emptyList(),
+    val extra_info: List<ExtraInfo> = emptyList(),
+    val thumb: String? = null
 ) {
     /** Datum ve formátu 3. 11. 2026 */
     val displayDate: String
         get() {
-            val p = date?.split("-") ?: return ""
-            if (p.size != 3) return date.orEmpty()
+            val p = (date_start ?: date)?.split("-") ?: return ""
+            if (p.size != 3) return (date_start ?: date).orEmpty()
             return "${p[2].toInt()}. ${p[1].toInt()}. ${p[0]}"
         }
 
@@ -85,17 +106,25 @@ class Repository(context: Context) {
         }.getOrNull()
     }
 
+    /** Uloží sloučený feed (např. s živě zjištěnými položkami z webu) do lokální cache. */
+    suspend fun saveLocalFeed(c: Category, feed: Feed) = withContext(Dispatchers.IO) {
+        runCatching {
+            cacheFile(c).writeText(gson.toJson(feed))
+        }
+    }
+
     /** Stáhne aktuální data z GitHubu a uloží do cache. Vrací null při chybě. */
     suspend fun refresh(c: Category): Feed? = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = URL("$BASE_URL${c.file}.json?t=${System.currentTimeMillis() / 60000}")
+            val conn = URL("$BASE_URL${c.file}.json?t=${System.currentTimeMillis()}")
                 .openConnection() as HttpURLConnection
+            conn.useCaches = false
             conn.connectTimeout = 15000
             conn.readTimeout = 30000
             try {
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val feed = gson.fromJson(body, Feed::class.java)
-                if (feed != null && feed.items.isNotEmpty()) {
+                if (feed != null && (feed.items.isNotEmpty() || c == Category.AKCE)) {
                     cacheFile(c).writeText(body)
                     feed
                 } else null

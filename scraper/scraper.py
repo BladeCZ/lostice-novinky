@@ -28,6 +28,7 @@ PDF_A5_DIR = WEB_DIR / "pdf_a5"
 
 SOURCES = {
     "aktuality": {"url": BASE + "/obcan/aktualne/aktuality/", "limit": 40},
+    "akce": {"url": BASE + "/volny-cas/kalendar-akci/", "limit": 100},
     "hlaseni": {
         "url": BASE + "/obcan/aktualne/aktualni-hlaseni-mestskeho-rozhlasu/",
         "limit": 150,
@@ -66,7 +67,18 @@ def clean(s):
 
 
 def format_clean_text(lines_with_pos):
-    """Sestavi z radku s vertikalni polohou citelny text s odstavci a odrazkami."""
+    """Sestavi z radku s vertikalni polohou citelny text s realnymi odstavci a odrazkami."""
+    same_page_gaps = sorted(
+        item["gap"]
+        for i, item in enumerate(lines_with_pos)
+        if i > 0 and not item.get("page_break") and 0.0 <= item["gap"] <= 11.5
+    )
+    if same_page_gaps:
+        normal_gap = same_page_gaps[int(len(same_page_gaps) * 0.35)]
+    else:
+        normal_gap = 2.0
+    para_gap = max(normal_gap + 3.2, normal_gap * 1.45, 4.5)
+
     out_paragraphs = []
     curr_lines = []
 
@@ -83,16 +95,14 @@ def format_clean_text(lines_with_pos):
     for item in lines_with_pos:
         txt = item["text"]
         gap = item["gap"]
-        h = item["h"]
-
-        is_big_gap = gap >= 6.5 or (h > 0 and gap >= h * 0.55)
+        page_break = item.get("page_break", False)
 
         is_heading_or_item = bool(
             re.match(
-                r"^(Usnesení\s+\d+|[0-9]{1,2}\.\s+|"
-                r"Vážení\s+občané|ČEZ\s+|Klub\s+|Místní\s+organizace|Upozornění|"
+                r"^(Usnesení\s+(?:č\.\s*)?\d+/\d+|[0-9]{1,2}\.\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]|"
+                r"Vážení\s+občané|Komerční\s+hlášení|ČEZ\s+|Klub\s+|Místní\s+organizace|Upozornění|"
                 r"Zápis\s+a\s+usnesení|Přítomni:|Program:|Starostka\s+předložila|"
-                r"Ověřovatelé\s+zápisu)",
+                r"Starosta\s+předložil|Ověřovatelé\s+zápisu)",
                 txt,
                 re.IGNORECASE,
             )
@@ -110,15 +120,34 @@ def format_clean_text(lines_with_pos):
             re.match(r"^(?:[-–•●▪*]|\bod\s+\d{1,2}[\.:]\d{2})", txt, re.IGNORECASE)
         )
 
-        if prev is not None and (is_big_gap or (is_heading_or_item and gap >= 2.5)):
-            flush()
+        start_new_para = False
+        if prev is not None:
+            prev_line_txt = curr_lines[-1].rstrip() if curr_lines else ""
+            if page_break:
+                ends_sentence = bool(re.search(r'[.!?:”"»)]$', prev_line_txt))
+                next_continues_lower = bool(txt) and txt[0].islower()
+                if (
+                    (ends_sentence and not next_continues_lower)
+                    or txt.startswith("Usnesení ")
+                    or is_heading_or_item
+                    or is_vote_or_decision
+                    or is_bullet
+                ):
+                    start_new_para = True
+            else:
+                is_big_gap = gap >= para_gap
+                if is_big_gap or txt.startswith("Usnesení ") or (is_heading_or_item and gap >= normal_gap + 1.5):
+                    start_new_para = True
 
-        if prev is not None and not (is_big_gap or (is_heading_or_item and gap >= 2.5)):
+        if start_new_para:
+            flush()
+            curr_lines.append(txt)
+        elif prev is not None:
             prev_txt = curr_lines[-1] if curr_lines else ""
             if prev_txt.endswith(":") or is_bullet or is_vote_or_decision or txt.startswith("Usnesení "):
                 curr_lines.append(txt)
             else:
-                if prev_txt.endswith("-"):
+                if prev_txt.endswith("-") and not prev_txt.endswith(" -"):
                     curr_lines[-1] = prev_txt[:-1] + txt
                 else:
                     curr_lines[-1] = prev_txt + " " + txt
@@ -140,6 +169,7 @@ def pdf_to_text(content):
             if not lines:
                 continue
             prev_l = None
+            first_on_page = True
             for l in lines:
                 txt = re.sub(r"[ \t]+", " ", l["text"]).strip()
                 if not txt:
@@ -153,11 +183,15 @@ def pdf_to_text(content):
                         "text": txt,
                         "top": l["top"],
                         "bottom": l["bottom"],
+                        "x0": l.get("x0", 0.0),
+                        "x1": l.get("x1", 0.0),
                         "gap": gap,
                         "h": h,
                         "page": pno,
+                        "page_break": first_on_page and pno > 0,
                     }
                 )
+                first_on_page = False
                 prev_l = l
 
     return format_clean_text(all_lines)
@@ -450,8 +484,8 @@ def _hlaseni_items(cfg, existing, entries):
     items = []
     for id_, page, title, date in entries[: cfg["limit"]]:
         old = existing.get(id_)
-        # Pokud starý záznam existuje a již obsahuje datum vložení
-        if old and old.get("text") and "Datum vložení:" in old.get("text", "") and old.get("date_insert"):
+        # Pokud starý záznam existuje ve formátu fmt==2 a již obsahuje datum vložení
+        if old and old.get("fmt") == 2 and old.get("text") and "Datum vložení:" in old.get("text", "") and old.get("date_insert"):
             items.append(old)
             continue
 
@@ -503,6 +537,7 @@ def _hlaseni_items(cfg, existing, entries):
             "url": pdf or page,
             "page": page,
             "text": text or "",
+            "fmt": 2,
         })
     return items
 
@@ -530,7 +565,7 @@ def _usneseni_page(s, cfg, existing, items, seen):
         title = clean(a.get_text(" "))
         url = urljoin(BASE, href)
         old = existing.get(id_)
-        if old and old.get("text") and old.get("resolutions"):
+        if old and old.get("fmt") == 2 and old.get("text") and old.get("resolutions"):
             items.append(old)
             continue
         print("  usneseni", id_, title)
@@ -545,6 +580,7 @@ def _usneseni_page(s, cfg, existing, items, seen):
             "text": text,
             "header": header,
             "resolutions": resolutions,
+            "fmt": 2,
         })
         if len(items) >= cfg["limit"]:
             break
@@ -627,15 +663,249 @@ def scrape_hlas_lostic(cfg, existing):
     return items
 
 
+def _parse_iso_dt(raw):
+    """Z formatu '20261126T090000' vytahne ('2026-11-26', '09:00')."""
+    if not raw:
+        return "", ""
+    m = re.match(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})", raw.strip())
+    if not m:
+        return "", ""
+    y, mo, d, hh, mm = m.groups()
+    date_s = f"{y}-{mo}-{d}"
+    time_s = "" if (hh == "00" and mm == "00") else f"{int(hh):02d}:{mm}"
+    return date_s, time_s
+
+
+def _normalize_event_categories(ev_type):
+    low = (ev_type or "").lower()
+    cats = []
+    if any(k in low for k in ["výstav", "trhy", "veletrh", "jarmark"]):
+        cats.append("Výstavy a trhy")
+    if "přednášk" in low or "besed" in low:
+        cats.append("Přednášky")
+    if any(k in low for k in ["rodin", "dět"]):
+        cats.append("Pro rodiny a děti")
+    if any(k in low for k in ["koncert", "hudb", "divadl", "kino", "film", "ples", "zábav", "kulturn"]):
+        cats.append("Kultura a zábava")
+    if any(k in low for k in ["sport", "turist", "závod", "pochod"]):
+        cats.append("Sport")
+    if "veřejnost" in low or not cats:
+        cats.append("Pro veřejnost")
+    return cats
+
+
+def scrape_akce(cfg, existing):
+    """Scrapuje kalendar akci vcetne data konani, mista, obrazku, ceny, organizatora a priloh."""
+    items = []
+    seen = set()
+    for s in pages(cfg["url"], max_pages=5):
+        cards = s.select(".events-actions .event")
+        if not cards:
+            break
+        added_this_page = 0
+        for ev in cards:
+            a = ev.select_one(".event-link")
+            if not a or not a.get("href"):
+                continue
+            href = a["href"].replace("&amp;", "&")
+            ev_id_attr = (ev.get("id") or "").replace("event-", "").strip()
+            m_id = re.search(r"-([0-9]+)(?:_[0-9]+)?cs\.html$", href)
+            id_ = ev_id_attr or (m_id.group(1) if m_id else href.split("/")[-1].replace(".html", ""))
+            if id_ in seen:
+                continue
+            seen.add(id_)
+            added_this_page += 1
+
+            art_url = urljoin(BASE, href)
+            thumb_tag = ev.select_one("img")
+            thumb_url = urljoin(BASE, thumb_tag["src"]) if thumb_tag and thumb_tag.get("src") else ""
+
+            print("  akce", id_, href)
+            d = soup_of(art_url)
+            if d is None:
+                old = existing.get(id_)
+                if old:
+                    items.append(old)
+                continue
+
+            h1 = d.find("h1")
+            title_el = ev.select_one(".event-name")
+            title = clean(h1.get_text()) if h1 else (clean(title_el.get_text()) if title_el else id_)
+
+            ad = d.select_one(".action-date")
+            ds_raw = ad.get("data-date-start", "") if ad else ""
+            de_raw = ad.get("data-date-end", "") if ad else ""
+            date_start, time_start = _parse_iso_dt(ds_raw)
+            date_end, time_end = _parse_iso_dt(de_raw)
+            if not date_start:
+                date_start = parse_date(ad.get_text(" ") if ad else "") or ""
+            if not date_end:
+                date_end = date_start
+            date_text = clean(ad.get_text(" ")) if ad else ""
+            date_text = re.sub(r"^Kdy:\s*", "", date_text, flags=re.IGNORECASE).strip()
+
+            vn = d.select_one(".venue")
+            venue = clean(vn.get_text(" ")) if vn else ""
+            venue = re.sub(r"^Kde:\s*", "", venue, flags=re.IGNORECASE).strip()
+
+            cat_el = d.select_one(".categories-list")
+            event_type = clean(cat_el.get_text(" ")) if cat_el else ""
+            event_type = re.sub(r"^Typ akce:\s*", "", event_type, flags=re.IGNORECASE).strip()
+            categories = _normalize_event_categories(event_type)
+
+            flags = []
+            for fl in d.select(".event-detail-content .flags *, .event-detail .flags *"):
+                ftxt = clean(fl.get("title") or fl.get_text(" "))
+                if ftxt and ftxt not in flags:
+                    flags.append(ftxt)
+
+            address = ""
+            duration = ""
+            organizer = ""
+            price = ""
+            extra_info = []
+            for block in d.select(".action-data > div"):
+                cls = block.get("class") or []
+                h3 = block.find("h3")
+                label = clean(h3.get_text()) if h3 else ""
+                if "address" in cls:
+                    addr_el = block.find(id="action-address")
+                    if addr_el:
+                        address = clean(addr_el.get_text(" "))
+                    else:
+                        address = clean(block.get_text(" ")).replace(label, "", 1).strip()
+                elif "duration" in cls:
+                    val = clean(block.get_text(" "))
+                    if label and val.startswith(label):
+                        val = val[len(label):].strip()
+                    duration = val
+                elif "organizer" in cls:
+                    org_el = block.select_one(".organiser")
+                    if org_el:
+                        organizer = clean(org_el.get_text(" "))
+                    else:
+                        organizer = clean(block.get_text(" ")).replace(label, "", 1).strip()
+                elif "price" in cls:
+                    val = clean(block.get_text(" "))
+                    if label and val.startswith(label):
+                        val = val[len(label):].strip()
+                    price = val
+                else:
+                    val = clean(block.get_text(" "))
+                    if label and val.startswith(label):
+                        val = val[len(label):].strip()
+                    if label or val:
+                        extra_info.append({"label": label or "Informace", "value": val})
+
+            c = d.find("div", class_="event-detail-content") or d.find("div", class_="event-detail")
+            lead = ""
+            body_text = ""
+            if c:
+                lead_p = c.select_one("#action-detail") or c.select_one("div.lead p")
+                if lead_p:
+                    lead = clean(lead_p.get_text())
+                txt_tag = c.find("div", class_="event-text")
+                if txt_tag:
+                    paragraphs = []
+                    for p_el in txt_tag.find_all(["p", "div", "li"]):
+                        ptxt = clean(p_el.get_text())
+                        if ptxt and ptxt not in paragraphs and len(ptxt) > 1:
+                            paragraphs.append(ptxt)
+                    body_text = "\n\n".join(paragraphs) if paragraphs else clean(txt_tag.get_text())
+
+            text_parts = []
+            if lead and (not body_text or not body_text.startswith(lead)):
+                text_parts.append(lead)
+            if body_text:
+                text_parts.append(body_text)
+
+            ins = d.find(class_="date-insert-value")
+            upd = d.find(class_="date-update-value")
+            d_ins = clean(ins.get_text()) if ins else ""
+            d_upd = clean(upd.get_text()) if upd else ""
+            footer = []
+            if d_ins:
+                footer.append(f"Datum vložení: {d_ins}")
+            if d_upd:
+                footer.append(f"Datum poslední aktualizace: {d_upd}")
+            if footer:
+                text_parts.append("\n".join(footer))
+
+            full_text = "\n\n".join(text_parts)
+
+            images = []
+            seen_imgs = set()
+            if c:
+                for tag in c.select(".lead a, .lead img, .event-gallery a, .event-gallery img, .event-text img"):
+                    src = tag.get("href") or tag.get("src")
+                    if not src:
+                        continue
+                    if "evt_image.php" in src or src.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                        full_img = urljoin(BASE, src)
+                        base_img = re.sub(r"&(width|height|box)=\d+", "", full_img)
+                        if base_img not in seen_imgs and "logo" not in base_img.lower() and "crest" not in base_img.lower():
+                            seen_imgs.add(base_img)
+                            images.append(base_img)
+            if not thumb_url and images:
+                thumb_url = images[0]
+
+            files = []
+            if c:
+                files_div = c.find("div", class_="event-files")
+                if files_div:
+                    for fa in files_div.find_all("a", href=True):
+                        fname = clean(fa.get_text()) or "Příloha"
+                        furl = urljoin(BASE, fa["href"].replace("&amp;", "&"))
+                        files.append({"name": fname, "url": furl})
+
+            items.append({
+                "id": id_,
+                "title": title,
+                "date": date_start,
+                "date_start": date_start,
+                "date_end": date_end,
+                "time_start": time_start,
+                "time_end": time_end,
+                "date_text": date_text,
+                "venue": venue,
+                "address": address,
+                "duration": duration,
+                "organizer": organizer,
+                "price": price,
+                "event_type": event_type,
+                "categories": categories,
+                "flags": flags,
+                "extra_info": extra_info,
+                "date_insert": d_ins,
+                "date_update": d_upd,
+                "url": art_url,
+                "page": art_url,
+                "thumb": thumb_url,
+                "text": full_text,
+                "images": images,
+                "files": files,
+            })
+            if len(items) >= cfg["limit"]:
+                break
+
+        if added_this_page == 0 or len(items) >= cfg["limit"]:
+            break
+
+    return items
+
+
 def main():
     DATA_DIR.mkdir(exist_ok=True)
     WEB_DIR.mkdir(exist_ok=True)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    cutoff_90d = datetime.now(timezone.utc).timestamp() - 90 * 86400
     for kind, cfg in SOURCES.items():
         print("==", kind)
         existing = load_existing(kind)
         if kind == "aktuality":
             items = scrape_aktuality(cfg, existing)
+        elif kind == "akce":
+            items = scrape_akce(cfg, existing)
         elif kind == "hlaseni":
             items = scrape_hlaseni(cfg, existing)
         elif kind == "hlas":
@@ -647,8 +917,21 @@ def main():
             print("  zadne polozky - ponechavam stavajici data", file=sys.stderr)
             continue
         ids = {i["id"] for i in items}
-        items += [o for o in existing.values() if o["id"] not in ids]
-        items.sort(key=lambda i: (i.get("date") or "", i["id"]), reverse=True)
+        if kind == "akce":
+            for o in existing.values():
+                if o["id"] in ids:
+                    continue
+                d_ref = o.get("date_end") or o.get("date_start") or o.get("date") or ""
+                try:
+                    ts = datetime.strptime(d_ref, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+                    if ts >= cutoff_90d:
+                        items.append(o)
+                except Exception:
+                    pass
+            items.sort(key=lambda i: (i.get("date_start") or i.get("date") or "9999-99-99", i.get("time_start") or "", i["id"]))
+        else:
+            items += [o for o in existing.values() if o["id"] not in ids]
+            items.sort(key=lambda i: (i.get("date") or "", i["id"]), reverse=True)
         items = items[: cfg["limit"]]
         out = {"updated": now, "source": cfg["url"], "items": items}
         (DATA_DIR / f"{kind}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")

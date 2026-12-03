@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,9 +48,14 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MenuBook
@@ -62,6 +69,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -77,9 +85,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -106,6 +113,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +127,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -132,6 +142,7 @@ import cz.lostice.novinky.data.Prefs
 import cz.lostice.novinky.data.Resolution
 import cz.lostice.novinky.data.ThemeMode
 import cz.lostice.novinky.data.TocItem
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -222,13 +233,12 @@ private fun buildColorScheme(prefs: Prefs): ColorScheme {
 private val Category.icon: ImageVector
     get() = when (this) {
         Category.AKTUALITY -> Icons.Filled.Newspaper
+        Category.AKCE -> Icons.Filled.Event
         Category.HLASENI -> Icons.Filled.Campaign
         Category.RM -> Icons.Filled.AccountBalance
         Category.ZM -> Icons.Filled.Groups
         Category.HLAS -> Icons.Filled.MenuBook
     }
-
-private val SETTINGS_TAB get() = Category.values().size
 
 data class PdfTarget(val url: String, val title: String, val page: Int = 1)
 
@@ -301,7 +311,8 @@ fun App(vm: MainViewModel, startTab: Int) {
     val unreadColors = buildUnreadColors(vm.prefs)
 
     MaterialTheme(colorScheme = colorScheme) {
-        var tab by rememberSaveable { mutableIntStateOf(startTab) }
+        var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, Category.values().lastIndex)) }
+        var showSettings by rememberSaveable { mutableStateOf(false) }
         var openCat by rememberSaveable { mutableIntStateOf(-1) }
         var openId by rememberSaveable { mutableStateOf("") }
         var pdfTarget by remember { mutableStateOf<PdfTarget?>(null) }
@@ -309,7 +320,8 @@ fun App(vm: MainViewModel, startTab: Int) {
         val context = LocalContext.current
 
         LaunchedEffect(startTab) {
-            tab = startTab
+            tab = startTab.coerceIn(0, Category.values().lastIndex)
+            showSettings = false
             openCat = -1
             pdfTarget = null
         }
@@ -326,14 +338,14 @@ fun App(vm: MainViewModel, startTab: Int) {
             return@MaterialTheme
         }
 
-        val opened: Item? = if (openCat >= 0) {
-            Category.values()[openCat].let { c -> vm.feeds[c]?.items?.firstOrNull { it.id == openId } }
-        } else null
+        val openedCategory: Category? = if (openCat in Category.values().indices) Category.values()[openCat] else null
+        val opened: Item? = openedCategory?.let { c -> vm.feeds[c]?.items?.firstOrNull { it.id == openId } }
 
-        if (opened != null) {
+        if (opened != null && openedCategory != null) {
             BackHandler { openCat = -1 }
             DetailScreen(
                 item = opened,
+                category = openedCategory,
                 prefs = vm.prefs,
                 onBack = { openCat = -1 },
                 onOpenPdf = { url, title, page ->
@@ -347,23 +359,35 @@ fun App(vm: MainViewModel, startTab: Int) {
             return@MaterialTheme
         }
 
+        if (showSettings) {
+            BackHandler { showSettings = false }
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
                     title = {
                         Text(
-                            if (tab == SETTINGS_TAB) "Nastavení" else Category.values()[tab].label,
+                            if (showSettings) "Nastavení" else Category.values()[tab].label,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    navigationIcon = {
+                        if (showSettings) {
+                            IconButton(onClick = { showSettings = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zpět")
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
                         actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     actions = {
-                        if (tab != SETTINGS_TAB) {
+                        if (!showSettings) {
                             val totalUnread = Category.values().sumOf { vm.unreadCount(it) }
                             IconButton(
                                 onClick = {
@@ -378,58 +402,62 @@ fun App(vm: MainViewModel, startTab: Int) {
                                     tint = if (totalUnread > 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
                                 )
                             }
-                            IconButton(onClick = { vm.refresh() }) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Obnovit")
+                            IconButton(
+                                onClick = { vm.syncWithWebsite(forceGitHubWorkflow = false) },
+                                enabled = !vm.syncingWeb
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Obnovit a zkontrolovat web")
+                            }
+                            IconButton(onClick = { showSettings = true }) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Nastavení")
                             }
                         }
                     }
                 )
             },
             bottomBar = {
-                NavigationBar {
-                    Category.values().forEachIndexed { i, c ->
-                        val unread = vm.unreadCount(c)
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = {
-                                if (unread > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(
-                                                containerColor = unreadColors.badgeContainer,
-                                                contentColor = unreadColors.badgeText
-                                            ) {
-                                                Text(if (unread > 99) "99+" else unread.toString())
-                                            }
-                                        }
-                                    ) {
-                                        Icon(c.icon, contentDescription = c.label)
-                                    }
-                                } else {
-                                    Icon(c.icon, contentDescription = c.label)
-                                }
-                            },
-                            label = { Text(c.shortLabel) }
-                        )
-                    }
-                    NavigationBarItem(
-                        selected = tab == SETTINGS_TAB,
-                        onClick = { tab = SETTINGS_TAB },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Nastavení") },
-                        label = { Text("Nastavení") }
+                if (!showSettings) {
+                    AlignedBottomBar(
+                        categories = Category.values(),
+                        selectedIndex = tab,
+                        vm = vm,
+                        unreadColors = unreadColors,
+                        onSelect = { tab = it }
                     )
                 }
             }
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (tab == SETTINGS_TAB) {
-                    SettingsScreen(vm.prefs) {
+                if (vm.loading || vm.syncingWeb) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+                if (!showSettings && vm.syncStatus != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                vm.syncStatus ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { vm.clearSyncStatus() }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Zavřít", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                if (showSettings) {
+                    SettingsScreen(vm = vm, prefs = vm.prefs) {
                         themeStateTrigger++
                     }
                 } else {
                     val c = Category.values()[tab]
-                    if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (vm.offline) {
                         Text(
                             "Nelze se připojit – zobrazena uložená data.",
@@ -437,16 +465,104 @@ fun App(vm: MainViewModel, startTab: Int) {
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
-                    ItemList(
-                        items = vm.feeds[c]?.items,
-                        category = c,
-                        loading = vm.loading,
-                        vm = vm,
-                        unreadColors = unreadColors
-                    ) { item ->
-                        openCat = c.ordinal
-                        openId = item.id
+                    if (c == Category.AKCE) {
+                        EventsCalendarScreen(
+                            items = vm.feeds[c]?.items,
+                            loading = vm.loading,
+                            vm = vm,
+                            unreadColors = unreadColors
+                        ) { item ->
+                            openCat = c.ordinal
+                            openId = item.id
+                        }
+                    } else {
+                        ItemList(
+                            items = vm.feeds[c]?.items,
+                            category = c,
+                            loading = vm.loading,
+                            vm = vm,
+                            unreadColors = unreadColors
+                        ) { item ->
+                            openCat = c.ordinal
+                            openId = item.id
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlignedBottomBar(
+    categories: Array<Category>,
+    selectedIndex: Int,
+    vm: MainViewModel,
+    unreadColors: UnreadColors,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 2.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            categories.forEachIndexed { i, c ->
+                val selected = selectedIndex == i
+                val unread = vm.unreadCount(c)
+                val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(i) }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (unread > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = unreadColors.badgeContainer,
+                                        contentColor = unreadColors.badgeText
+                                    ) {
+                                        Text(if (unread > 99) "99+" else unread.toString(), fontSize = 9.sp)
+                                    }
+                                }
+                            ) {
+                                Icon(c.icon, contentDescription = c.label, tint = contentColor, modifier = Modifier.size(21.dp))
+                            }
+                        } else {
+                            Icon(c.icon, contentDescription = c.label, tint = contentColor, modifier = Modifier.size(21.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = c.shortLabel,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -578,6 +694,7 @@ private fun ItemList(
 @Composable
 private fun DetailScreen(
     item: Item,
+    category: Category,
     prefs: Prefs,
     onBack: () -> Unit,
     onOpenPdf: (url: String, title: String, page: Int) -> Unit
@@ -586,15 +703,40 @@ private fun DetailScreen(
     val reader = remember { Reader(context) }
     var fontScale by remember { mutableFloatStateOf(prefs.fontScale) }
     var rate by remember { mutableFloatStateOf(prefs.speechRate) }
+    var showReadingOptions by rememberSaveable { mutableStateOf(false) }
+
     val hasResolutions = item.resolutions.isNotEmpty()
     val isHlas = !item.a5_url.isNullOrBlank() || item.toc.isNotEmpty()
+    val isEvent = category == Category.AKCE
     var detailTab by rememberSaveable { mutableIntStateOf(if (hasResolutions) 0 else 1) }
 
     var targetScrollIndex by remember { mutableIntStateOf(-1) }
     val summaryListState = rememberLazyListState()
     val fullListState = rememberLazyListState()
+    val textListState = rememberLazyListState()
+
+    val (bodyParagraphs, footerText) = remember(item.text) { splitBodyAndFooter(item.text) }
+    val summarySpeakItems = remember(item.resolutions) { item.resolutions.filter { !it.is_procedural } }
+
+    val activeBodyParagraph = if (!hasResolutions && reader.playing) reader.activeParagraphIndex - 1 else -1
+    val activeResolutionNum = if (hasResolutions && reader.playing) {
+        if (detailTab == 0) summarySpeakItems.getOrNull(reader.activeParagraphIndex - 1)?.num
+        else item.resolutions.getOrNull(reader.activeParagraphIndex - 1)?.num
+    } else null
+
+    LaunchedEffect(activeBodyParagraph) {
+        if (!hasResolutions && !isEvent && activeBodyParagraph >= 0) {
+            val offset = (if (item.displayDate.isNotEmpty()) 1 else 0) + (if (item.images.isNotEmpty()) 1 else 0)
+            textListState.animateScrollToItem(offset + activeBodyParagraph)
+        }
+    }
 
     DisposableEffect(Unit) { onDispose { reader.shutdown() } }
+
+    val isPdfDoc = item.fullA5Url != null ||
+        item.url.contains(".pdf", ignoreCase = true) ||
+        item.url.contains("evt_file.php", ignoreCase = true) ||
+        item.url.contains("download.php", ignoreCase = true)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -608,12 +750,16 @@ private fun DetailScreen(
                 },
                 actions = {
                     IconButton(onClick = {
-                        val viewUrl = item.fullA5Url ?: item.url
-                        onOpenPdf(viewUrl, item.title, 1)
+                        if (isPdfDoc) {
+                            val viewUrl = item.fullA5Url ?: item.url
+                            onOpenPdf(viewUrl, item.title, 1)
+                        } else {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                        }
                     }) {
                         Icon(
-                            if (prefs.useInternalPdfViewer) Icons.Filled.PictureAsPdf else Icons.Filled.OpenInBrowser,
-                            contentDescription = "Otevřít PDF"
+                            if (isPdfDoc && prefs.useInternalPdfViewer) Icons.Filled.PictureAsPdf else Icons.Filled.OpenInBrowser,
+                            contentDescription = if (isPdfDoc) "Otevřít PDF" else "Otevřít na webu"
                         )
                     }
                 },
@@ -635,62 +781,96 @@ private fun DetailScreen(
                     onOpenPdf = onOpenPdf
                 )
             } else {
-                // Ovládací lišta pro předčítání a velikost textu (Hlášení a Usnesení)
+                // Kompaktní ovládací lišta pro předčítání + vysouvací roletka nastavení čtení
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        Stepper(
-                            label = "Velikost textu",
-                            value = "${(fontScale * 100).roundToInt()} %",
-                            onMinus = {
-                                fontScale = round1(fontScale - Prefs.STEP_FONT).coerceAtLeast(Prefs.MIN_FONT)
-                                prefs.fontScale = fontScale
-                            },
-                            onPlus = {
-                                fontScale = round1(fontScale + Prefs.STEP_FONT).coerceAtMost(Prefs.MAX_FONT)
-                                prefs.fontScale = fontScale
-                            }
-                        )
-                        Stepper(
-                            label = "Rychlost čtení",
-                            value = "${(rate * 10).roundToInt() / 10.0}×",
-                            onMinus = {
-                                rate = round1(rate - Prefs.STEP_RATE).coerceAtLeast(Prefs.MIN_RATE)
-                                prefs.speechRate = rate
-                                reader.setRate(rate)
-                            },
-                            onPlus = {
-                                rate = round1(rate + Prefs.STEP_RATE).coerceAtMost(Prefs.MAX_RATE)
-                                prefs.speechRate = rate
-                                reader.setRate(rate)
-                            }
-                        )
-                        Button(
-                            onClick = {
-                                if (reader.playing) {
-                                    reader.stop()
-                                } else {
-                                    val speakText = if (hasResolutions && detailTab == 0) {
-                                        val sb = StringBuilder("${item.title}.\nStručný přehled schválených usnesení:\n")
-                                        item.resolutions.filter { !it.is_procedural }.forEach {
-                                            sb.append("Usnesení ${it.num}: ${it.summary}\n")
-                                        }
-                                        sb.toString()
-                                    } else {
-                                        "${item.title}.\n${item.text}"
-                                    }
-                                    reader.play(speakText, rate)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(if (reader.playing) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
-                            Text(if (reader.playing) "  Zastavit čtení" else "  Přečíst nahlas")
+                            Button(
+                                onClick = {
+                                    if (reader.playing) {
+                                        reader.stop()
+                                    } else {
+                                        val speakParas = if (hasResolutions && detailTab == 0) {
+                                            listOf("${item.title}. Stručný přehled schválených usnesení:") +
+                                                summarySpeakItems.map { "Usnesení ${it.num}: ${it.summary}" }
+                                        } else if (hasResolutions) {
+                                            listOf(item.title) + item.resolutions.map { "Usnesení ${it.num}. ${it.text}" }
+                                        } else {
+                                            listOf(item.title) + bodyParagraphs
+                                        }
+                                        reader.playParagraphs(speakParas, rate)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(if (reader.playing) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
+                                Text(if (reader.playing) "  Zastavit čtení" else "  Přečíst nahlas")
+                            }
+
+                            OutlinedIconButton(
+                                onClick = { showReadingOptions = !showReadingOptions }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Filled.Tune,
+                                        contentDescription = "Nastavení textu a čtení",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Icon(
+                                        if (showReadingOptions) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
+
+                        AnimatedVisibility(visible = showReadingOptions) {
+                            Column(Modifier.padding(top = 6.dp)) {
+                                HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
+                                Stepper(
+                                    label = "Velikost textu",
+                                    value = "${(fontScale * 100).roundToInt()} %",
+                                    onMinus = {
+                                        fontScale = round1(fontScale - Prefs.STEP_FONT).coerceAtLeast(Prefs.MIN_FONT)
+                                        prefs.fontScale = fontScale
+                                    },
+                                    onPlus = {
+                                        fontScale = round1(fontScale + Prefs.STEP_FONT).coerceAtMost(Prefs.MAX_FONT)
+                                        prefs.fontScale = fontScale
+                                    }
+                                )
+                                Stepper(
+                                    label = "Rychlost čtení",
+                                    value = "${(rate * 10).roundToInt() / 10.0}×",
+                                    onMinus = {
+                                        rate = round1(rate - Prefs.STEP_RATE).coerceAtLeast(Prefs.MIN_RATE)
+                                        prefs.speechRate = rate
+                                        reader.setRate(rate)
+                                    },
+                                    onPlus = {
+                                        rate = round1(rate + Prefs.STEP_RATE).coerceAtMost(Prefs.MAX_RATE)
+                                        prefs.speechRate = rate
+                                        reader.setRate(rate)
+                                    }
+                                )
+                            }
+                        }
+
                         reader.error?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
                         }
                     }
                 }
@@ -718,6 +898,7 @@ private fun DetailScreen(
                             resolutions = item.resolutions,
                             fontScale = fontScale,
                             listState = summaryListState,
+                            activeResolutionNum = activeResolutionNum,
                             onItemClick = { origIndex ->
                                 targetScrollIndex = origIndex
                                 detailTab = 1
@@ -729,105 +910,136 @@ private fun DetailScreen(
                             fontScale = fontScale,
                             listState = fullListState,
                             targetScrollIndex = targetScrollIndex,
+                            activeResolutionNum = activeResolutionNum,
                             onTargetScrolled = { targetScrollIndex = -1 }
                         )
                     }
+                } else if (isEvent) {
+                    EventDetailContent(
+                        item = item,
+                        fontScale = fontScale,
+                        activeBodyParagraph = activeBodyParagraph,
+                        onOpenPdf = onOpenPdf
+                    )
                 } else {
-                    // Běžný text pro hlášení rozhlasu a aktuality
+                    // Strukturované odstavce pro hlášení rozhlasu a aktuality (se zvýrazněním při čtení)
                     SelectionContainer {
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        LazyColumn(
+                            state = textListState,
+                            contentPadding = PaddingValues(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
                             if (item.displayDate.isNotEmpty()) {
-                                Text(
-                                    item.displayDate, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary, fontSize = (15 * fontScale).sp
-                                )
+                                item(key = "txt_date") {
+                                    Text(
+                                        item.displayDate,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontSize = (15 * fontScale).sp
+                                    )
+                                }
                             }
 
                             // Fotogalerie z původního zdroje (pro aktuality)
                             if (item.images.isNotEmpty()) {
-                                Spacer(Modifier.height(8.dp))
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                ) {
-                                    items(item.images) { imgUrl ->
-                                        Card(
-                                            shape = RoundedCornerShape(10.dp),
-                                            elevation = CardDefaults.cardElevation(2.dp),
-                                            modifier = Modifier
-                                                .height(200.dp)
-                                                .width(280.dp)
-                                                .clickable {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(imgUrl)))
-                                                }
-                                        ) {
-                                            AsyncImage(
-                                                model = imgUrl,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
+                                item(key = "txt_imgs") {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                    ) {
+                                        items(item.images) { imgUrl ->
+                                            Card(
+                                                shape = RoundedCornerShape(10.dp),
+                                                elevation = CardDefaults.cardElevation(2.dp),
+                                                modifier = Modifier
+                                                    .height(200.dp)
+                                                    .width(280.dp)
+                                                    .clickable {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(imgUrl)))
+                                                    }
+                                            ) {
+                                                AsyncImage(
+                                                    model = imgUrl,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            Text(
-                                item.text.ifBlank { "Text se nepodařilo z dokumentu získat. Otevřete původní odkaz." },
-                                fontSize = (17 * fontScale).sp,
-                                lineHeight = (17 * fontScale * 1.55f).sp,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
+                            itemsIndexed(bodyParagraphs) { idx, para ->
+                                ParagraphCard(
+                                    text = para,
+                                    fontScale = fontScale,
+                                    isSpeaking = activeBodyParagraph == idx
+                                )
+                            }
 
                             // Přílohy a soubory ke stažení
                             if (item.files.isNotEmpty()) {
-                                Spacer(Modifier.height(16.dp))
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
-                                ) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.AttachFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                "Přílohy a soubory (${item.files.size}):",
-                                                fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Spacer(Modifier.height(8.dp))
-                                        item.files.forEach { file ->
-                                            val isPdf = file.url.contains(".pdf", ignoreCase = true) ||
-                                                    file.name.contains(".pdf", ignoreCase = true) ||
-                                                    file.url.contains("evt_file.php")
-                                            Button(
-                                                onClick = {
-                                                    if (isPdf) onOpenPdf(file.url, file.name, 1)
-                                                    else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(file.url)))
-                                                },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.surface,
-                                                    contentColor = MaterialTheme.colorScheme.primary
-                                                ),
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                                            ) {
-                                                Icon(
-                                                    if (isPdf) Icons.Filled.PictureAsPdf else Icons.Filled.AttachFile,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(8.dp))
+                                item(key = "txt_files") {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
+                                    ) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Filled.AttachFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                Spacer(Modifier.width(6.dp))
                                                 Text(
-                                                    file.name,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
+                                                    "Přílohy a soubory (${item.files.size}):",
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                            item.files.forEach { file ->
+                                                val isPdf = file.url.contains(".pdf", ignoreCase = true) ||
+                                                        file.name.contains(".pdf", ignoreCase = true) ||
+                                                        file.url.contains("evt_file.php")
+                                                Button(
+                                                    onClick = {
+                                                        if (isPdf) onOpenPdf(file.url, file.name, 1)
+                                                        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(file.url)))
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.surface,
+                                                        contentColor = MaterialTheme.colorScheme.primary
+                                                    ),
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                                ) {
+                                                    Icon(
+                                                        if (isPdf) Icons.Filled.PictureAsPdf else Icons.Filled.AttachFile,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        file.name,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            if (!footerText.isNullOrBlank()) {
+                                item(key = "txt_footer") {
+                                    Text(
+                                        footerText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.Gray,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
                                 }
                             }
                         }
@@ -988,16 +1200,41 @@ private fun HlasLosticDetail(
     }
 }
 
+@Composable
+private fun rememberControlsVisible(listState: LazyListState): Boolean {
+    var visible by remember { mutableStateOf(true) }
+    var lastIndex by remember { mutableIntStateOf(0) }
+    var lastOffset by remember { mutableIntStateOf(0) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (idx, off) ->
+                if (idx == 0 && off < 16) {
+                    visible = true
+                } else if (idx > lastIndex || (idx == lastIndex && off > lastOffset + 18)) {
+                    visible = false
+                } else if (idx < lastIndex || (idx == lastIndex && off < lastOffset - 18)) {
+                    visible = true
+                }
+                lastIndex = idx
+                lastOffset = off
+            }
+    }
+    return visible
+}
+
 /** Záložka se stručným přehledem podstatných usnesení */
 @Composable
 private fun SummaryTab(
     resolutions: List<Resolution>,
     fontScale: Float,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
+    activeResolutionNum: String? = null,
     onItemClick: (Int) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var hideProcedural by rememberSaveable { mutableStateOf(true) }
+    val controlsVisible = rememberControlsVisible(listState)
 
     val filteredWithIndex = remember(resolutions, query, hideProcedural) {
         resolutions.mapIndexed { idx, res -> idx to res }.filter { (_, res) ->
@@ -1006,18 +1243,29 @@ private fun SummaryTab(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        SearchBar(query = query, onQueryChange = { query = it }, placeholder = "Hledat v přehledu…")
+    LaunchedEffect(activeResolutionNum) {
+        if (activeResolutionNum != null) {
+            val idx = filteredWithIndex.indexOfFirst { it.second.num == activeResolutionNum }
+            if (idx >= 0) listState.animateScrollToItem(idx)
+        }
+    }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilterChip(
-                selected = hideProcedural,
-                onClick = { hideProcedural = !hideProcedural },
-                label = { Text("Skrýt formální body") }
-            )
+    Column(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = controlsVisible || query.isNotEmpty()) {
+            Column {
+                SearchBar(query = query, onQueryChange = { query = it }, placeholder = "Hledat v přehledu…")
+
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = hideProcedural,
+                        onClick = { hideProcedural = !hideProcedural },
+                        label = { Text("Skrýt formální body") }
+                    )
+                }
+            }
         }
 
         if (filteredWithIndex.isEmpty()) {
@@ -1031,12 +1279,20 @@ private fun SummaryTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filteredWithIndex, key = { it.second.num }) { (origIdx, res) ->
+                    val isSpeaking = activeResolutionNum == res.num
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (isSpeaking) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                                else Modifier
+                            )
                             .clickable { onItemClick(origIdx) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(1.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSpeaking) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(if (isSpeaking) 3.dp else 1.dp)
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Row(
@@ -1082,12 +1338,14 @@ private fun SummaryTab(
 private fun StructuredFullTextTab(
     item: Item,
     fontScale: Float,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
     targetScrollIndex: Int,
+    activeResolutionNum: String? = null,
     onTargetScrolled: () -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val controlsVisible = rememberControlsVisible(listState)
 
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex >= 0) {
@@ -1105,8 +1363,20 @@ private fun StructuredFullTextTab(
         }
     }
 
+    LaunchedEffect(activeResolutionNum) {
+        if (activeResolutionNum != null) {
+            val pos = filteredIndices.indexOfFirst { item.resolutions[it].num == activeResolutionNum }
+            if (pos >= 0) {
+                val offset = if (item.header.isNotBlank() && query.isBlank()) 1 else 0
+                listState.animateScrollToItem(pos + offset)
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        SearchBar(query = query, onQueryChange = { query = it }, placeholder = "Hledat v celém textu…")
+        AnimatedVisibility(visible = controlsVisible || query.isNotEmpty()) {
+            SearchBar(query = query, onQueryChange = { query = it }, placeholder = "Hledat v celém textu…")
+        }
 
         if (item.resolutions.size > 1 && query.isBlank()) {
             LazyRow(
@@ -1154,10 +1424,19 @@ private fun StructuredFullTextTab(
 
                 items(filteredIndices) { idx ->
                     val res = item.resolutions[idx]
+                    val isSpeaking = activeResolutionNum == res.num
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(2.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSpeaking) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(if (isSpeaking) 4.dp else 2.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isSpeaking) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                                else Modifier
+                            )
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Row(
@@ -1190,7 +1469,7 @@ private fun StructuredFullTextTab(
 }
 
 @Composable
-private fun SearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: String) {
+fun SearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: String) {
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -1279,15 +1558,18 @@ private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: (
     }
 }
 
-/** Obrazovka nastavení: témata, prohlížeč PDF a notifikace */
+/** Obrazovka nastavení: témata, synchronizace s webem, prohlížeč PDF a notifikace */
 @Composable
-private fun SettingsScreen(prefs: Prefs, onThemeChanged: () -> Unit) {
+private fun SettingsScreen(vm: MainViewModel, prefs: Prefs, onThemeChanged: () -> Unit) {
     val states = remember { Category.values().associateWith { mutableStateOf(prefs.notifyEnabled(it)) } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val context = LocalContext.current
 
     var selectedTheme by remember { mutableStateOf(prefs.themeMode) }
     var useInternalPdf by remember { mutableStateOf(prefs.useInternalPdfViewer) }
     var showCustomThemeDialog by remember { mutableStateOf(false) }
+    var tokenInput by remember { mutableStateOf(prefs.githubToken) }
+    var showTokenConfig by remember { mutableStateOf(false) }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
         // Vzhled a téma
@@ -1418,6 +1700,102 @@ private fun SettingsScreen(prefs: Prefs, onThemeChanged: () -> Unit) {
                 })
             }
             HorizontalDivider()
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Synchronizace s webem města
+        Text("Synchronizace s webem města", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "Okamžitě zkontroluje nové aktuality, akce a PDF přímo na www.mu-lostice.cz.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        )
+        Button(
+            onClick = { vm.syncWithWebsite(forceGitHubWorkflow = false) },
+            enabled = !vm.syncingWeb,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (vm.syncingWeb) "Probíhá kontrola…" else "Zkontrolovat web města nyní")
+        }
+
+        if (vm.syncStatus != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) {
+                Text(
+                    vm.syncStatus ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { showTokenConfig = !showTokenConfig },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (prefs.githubToken.isNotBlank()) "Plná synchronizace na GitHubu (Token uložen)"
+                else "Pokročilé: Vynutit plný scraper na GitHubu"
+            )
+        }
+
+        AnimatedVisibility(visible = showTokenConfig) {
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(
+                    "Volitelný GitHub Fine-Grained Token s oprávněním „Actions: Read and write“ pouze pro repozitář lostice-novinky umožní vyvolat okamžitý převod PDF na serveru.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text("GitHub Token (PAT)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            prefs.githubToken = tokenInput
+                            Toast.makeText(context, "Token uložen", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Uložit token")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            tokenInput = ""
+                            prefs.githubToken = ""
+                            Toast.makeText(context, "Token odstraněn", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Smazat")
+                    }
+                }
+                if (prefs.githubToken.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { vm.syncWithWebsite(forceGitHubWorkflow = true) },
+                        enabled = !vm.syncingWeb,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Vynutit plnou synchronizaci na GitHubu")
+                    }
+                }
+            }
         }
 
         Text(

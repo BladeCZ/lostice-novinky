@@ -1,7 +1,26 @@
 {
- "updated": "2026-12-03T08:53:46+00:00",
+ "updated": "2026-12-03T14:55:24+00:00",
  "source": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/",
  "items": [
+  {
+   "id": "3501",
+   "title": "Pasport stavby bez starostí",
+   "date": "2026-12-03",
+   "date_insert": "3. 12. 2026 12:15",
+   "date_update": "3. 12. 2026 12:16",
+   "url": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/pasport-stavby-bez-starosti-3501cs.html",
+   "page": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/pasport-stavby-bez-starosti-3501cs.html",
+   "text": "Chybí Vám dokumentace k domu? Připravíme pasport Vaší stavby rychle, levně a bez starostí.\n\nAXIS Studios nabízí rychlé a cenově dostupné zpracování pasportu Vaší stavby po celé České republice. Stačí zavolat, domluvit termín a my přijedeme, dům zaměříme a připravíme všechny potřebné dokumenty pro úřady.\n\nDatum vložení: 3. 12. 2026 12:15\nDatum poslední aktualizace: 3. 12. 2026 12:16",
+   "images": [
+    "https://www.mu-lostice.cz/evt_image.php?img=9378&v=1796296597"
+   ],
+   "files": [
+    {
+     "name": "Letak_Pasport_stavby_AXIS.pdf",
+     "url": "https://www.mu-lostice.cz/evt_file.php?file=9377"
+    }
+   ]
+  },
   {
    "id": "3498",
    "title": "Hlas Loštic - zima 2026",
@@ -684,20 +703,6 @@
     "https://www.mu-lostice.cz/evt_image.php?img=8666&v=1774878544",
     "https://www.mu-lostice.cz/evt_image.php?img=8665&v=1774878459",
     "https://www.mu-lostice.cz/evt_image.php?img=8667&v=1774947273"
-   ],
-   "files": []
-  },
-  {
-   "id": "3174",
-   "title": "Oznámení o splatnosti místních poplatků za rok 2026",
-   "date": "2026-03-23",
-   "date_insert": "23. 3. 2026 10:35",
-   "date_update": "23. 3. 2026 13:45",
-   "url": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/oznameni-o-splatnosti-mistnich-poplatku-za-rok-2026-3174cs.html",
-   "page": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/oznameni-o-splatnosti-mistnich-poplatku-za-rok-2026-3174cs.html",
-   "text": "Upozorňujeme občany, že splatnost místního poplatku za odkládání komunálního odpadu z nemovité věci a místního poplatku ze psů, je 30.04.2026.\n\nPoplatky je možné uhradit převodem z účtu, přes portál občana, nebo v hotovosti na pokladně městského úřadu v úředních dnech a hodinách.\n\nInformace o splatnosti místních poplatků naleznete také na webových stránkách města, viz odkaz: obcan/poplatky/\n\nDatum vložení: 23. 3. 2026 10:35\nDatum poslední aktualizace: 23. 3. 2026 13:45",
-   "images": [
-    "https://www.mu-lostice.cz/evt_image.php?img=8614&v=1774269907"
    ],
    "files": []
   }

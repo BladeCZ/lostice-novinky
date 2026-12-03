@@ -53,6 +53,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("customBadgeColor", Color(0xFFFACC15).toArgb())
         set(v) = sp.edit().putInt("customBadgeColor", v).apply()
 
+    /** Volitelný GitHub Fine-Grained Token pro vynucení plného scrapování přes GitHub Actions */
+    var githubToken: String
+        get() = sp.getString("github_token", "") ?: ""
+        set(v) = sp.edit().putString("github_token", v.trim()).apply()
+
     fun notifyEnabled(c: Category) = sp.getBoolean("notify_${c.file}", false)
     fun setNotifyEnabled(c: Category, on: Boolean) = sp.edit().putBoolean("notify_${c.file}", on).apply()
 
