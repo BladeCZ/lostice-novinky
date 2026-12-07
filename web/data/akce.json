@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T15:06:35+00:00",
+ "updated": "2026-12-07T08:18:46+00:00",
  "source": "https://www.mu-lostice.cz/volny-cas/kalendar-akci/",
  "items": [
   {
@@ -254,6 +254,37 @@
      "url": "https://www.mu-lostice.cz/evt_file.php?file=9374"
     }
    ]
+  },
+  {
+   "id": "3504",
+   "title": "Vánoční bohoslužby v Husově sboru v Lošticích",
+   "date": "2026-12-24",
+   "date_start": "2026-12-24",
+   "date_end": "2026-12-25",
+   "time_start": "21:00",
+   "time_end": "09:30",
+   "date_text": "24. 12. 2026 21:00 – 25. 12. 2026 9:30",
+   "venue": "Husův sbor",
+   "address": "Husův sbor, Loštice",
+   "duration": "Doba trvání: 12 hodin 30 minut",
+   "organizer": "Náboženská obec Církve československé husitské",
+   "price": "",
+   "event_type": "církevní (římskokatolická bohoslužba)",
+   "categories": [
+    "Pro veřejnost"
+   ],
+   "flags": [],
+   "extra_info": [],
+   "date_insert": "7. 12. 2026 7:57",
+   "date_update": "",
+   "url": "https://www.mu-lostice.cz/volny-cas/kalendar-akci/vanocni-bohosluzby-v-husove-sboru-v-losticich-3504_795cs.html",
+   "page": "https://www.mu-lostice.cz/volny-cas/kalendar-akci/vanocni-bohosluzby-v-husove-sboru-v-losticich-3504_795cs.html",
+   "thumb": "https://www.mu-lostice.cz/evt_image.php?img=9388&width=300&v=1796626817",
+   "text": "Náboženská obec Církve československé husitské v Lošticích pořádá vánoční bohoslužby v Husově sboru.\n\nPrvní bohoslužba se koná ve čtvrtek 24. prosince 2026 v 21:00, druhá pak v pátek 25. prosince 2026 v 8:30. V neděli 27. prosince se bohoslužba nekoná z důvodu konání bohoslužby ve Šternberku. Všichni jsou srdečně zváni k účasti na těchto svátečních chvílích.\n\nDatum vložení: 7. 12. 2026 7:57",
+   "images": [
+    "https://www.mu-lostice.cz/evt_image.php?img=9388&v=1796626817"
+   ],
+   "files": []
   },
   {
    "id": "3480",
