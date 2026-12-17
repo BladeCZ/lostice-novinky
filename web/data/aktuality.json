@@ -1,7 +1,23 @@
 {
- "updated": "2026-12-17T11:39:52+00:00",
+ "updated": "2026-12-17T17:54:59+00:00",
  "source": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/",
  "items": [
+  {
+   "id": "3526",
+   "title": "Provozní doba Městského úřadu Loštice o vánočních svátcích",
+   "date": "2026-12-17",
+   "date_insert": "17. 12. 2026 12:44",
+   "date_update": "17. 12. 2026 12:57",
+   "url": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/provozni-doba-mestskeho-uradu-lostice-o-vanocnich-svatcich-3526cs.html",
+   "page": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/provozni-doba-mestskeho-uradu-lostice-o-vanocnich-svatcich-3526cs.html",
+   "text": "Provozní doba Městského úřadu Loštice o vánočních svátcích\n\nDatum vložení: 17. 12. 2026 12:44\nDatum poslední aktualizace: 17. 12. 2026 12:57",
+   "images": [
+    "https://www.mu-lostice.cz/evt_image.php?img=9475&v=1797508053",
+    "https://www.mu-lostice.cz/evt_image.php?img=9476",
+    "https://www.mu-lostice.cz/evt_image.php?img=9476&v=1797508674"
+   ],
+   "files": []
+  },
   {
    "id": "3523",
    "title": "Ordinace Callimed s.r.o. (MUDr. Jan Šmirg) - vánoční provoz ordinace",
@@ -660,25 +676,6 @@
     "https://www.mu-lostice.cz/evt_image.php?img=9026&v=1782464209"
    ],
    "files": []
-  },
-  {
-   "id": "3290",
-   "title": "Přežijte vedro - Jak chránit sebe a ostatní v horkých dnech",
-   "date": "2026-06-19",
-   "date_insert": "19. 6. 2026 12:42",
-   "date_update": "19. 6. 2026 12:45",
-   "url": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/prezijte-vedro-jak-chranit-sebe-a-ostatni-v-horkych-dnech-3290cs.html",
-   "page": "https://www.mu-lostice.cz/obcan/aktualne/aktuality/prezijte-vedro-jak-chranit-sebe-a-ostatni-v-horkych-dnech-3290cs.html",
-   "text": "Horké dny mohou být náročné, proto jsme pro vás připravili desatero rad, jak se chránit před vedrem. Mezi základní tipy patří vyhýbat se polednímu slunci, dodržovat pitný režim a nosit lehké oblečení. Také je důležité sledovat varovné příznaky přehřátí a postarat se o zranitelné osoby ve vašem okolí\n\nDatum vložení: 19. 6. 2026 12:42\nDatum poslední aktualizace: 19. 6. 2026 12:45",
-   "images": [
-    "https://www.mu-lostice.cz/evt_image.php?img=9007&v=1781865841"
-   ],
-   "files": [
-    {
-     "name": "Informační leták \"Přežijte vedro\"",
-     "url": "https://www.mu-lostice.cz/evt_file.php?file=9008"
-    }
-   ]
   }
  ]
 }
